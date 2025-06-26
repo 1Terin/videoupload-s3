@@ -1,10 +1,7 @@
-// src/app.ts (Corrected and Final Version for Deployment & Testing)
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 
-// --- REMOVE THIS LINE from its current position ---
-// const s3Client = new S3Client({ region: process.env.AWS_REGION });
 
 interface RequestBody {
     key: string;
@@ -25,8 +22,7 @@ export const lambdaHandler = async (event: APIGatewayProxyEvent): Promise<APIGat
         };
     }
 
-    // --- CRITICAL CHANGE: Instantiate S3Client HERE, inside the handler ---
-    // This ensures it's created correctly per invocation and can use current environment variables.
+
     const s3Client = new S3Client({ region: process.env.AWS_REGION });
 
     try {
