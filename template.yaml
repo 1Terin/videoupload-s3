@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: A S3 Pre-signed URL generator.
+
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 128
+    Runtime: nodejs22.x
+    Tracing: Active
+
+Resources:
+  UploadsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${AWS::StackName}-video-uploads-${AWS::AccountId}"
+      PublicAccessBlockConfiguration: # Recommended for security
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption: # Recommended for data at rest
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  GetPresignedUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: GetVideoUploadPresignedUrl
+      Handler: src/app.lambdaHandler 
+      CodeUri: videouploads3/dist/ 
+      Policies:
+        - S3WritePolicy: # Allows generating a PUT pre-signed URL
+            BucketName: !Ref UploadsBucket
+      Environment: 
+        Variables:
+          BUCKET_NAME: !Ref UploadsBucket
+
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            Path: /generate-upload-url
+            Method: post
+            RestApiId: !Ref MinimalVideoApi
+
+  # API Gateway REST API
+  MinimalVideoApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: MinimalVideoUploadApi
+      StageName: Prod
+      DefinitionBody:
+        swagger: '2.0'
+        info:
+          title: Minimal Video Upload API
+        paths:
+          /generate-upload-url:
+            post:
+              summary: Get a pre-signed URL for video file upload
+              operationId: generateVideoUploadUrl
+              produces:
+                - application/json
+              parameters:
+                - in: body
+                  name: body
+                  required: true
+                  schema:
+                    type: object
+                    properties:
+                      key:
+                        type: string
+                        description: The desired S3 object key (path/filename.ext)
+                      contentType:
+                        type: string
+                        description: The MIME type of the video file (e.g., video/mp4)
+              responses:
+                '200':
+                  description: A pre-signed URL
+                  schema:
+                    type: object
+                    properties:
+                      url:
+                        type: string
+                        format: uri
+                '400':
+                  description: Invalid request
+                '500':
+                  description: Internal server error
+              x-amazon-apigateway-integration:
+                uri:
+                  Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetPresignedUrlFunction.Arn}/invocations
+                httpMethod: post
+                type: aws_proxy
+                cors: 
+                  allowMethods: "'*'"
+                  allowHeaders: "'Content-Type'" 
+                  allowOrigins: "'*'" 
